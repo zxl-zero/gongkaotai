@@ -1,5 +1,5 @@
 // 主旋律的工作台 - Service Worker
-const CACHE_NAME = 'gongkaotai-v11';
+const CACHE_NAME = 'gongkaotai-v12';
 const ASSETS = [
   './',
   './index.html',
@@ -27,15 +27,14 @@ self.addEventListener('activate', e => {
   self.clients.claim();
 });
 
+// 网络优先：在线时总拿最新版本，离线时回退本地缓存
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   e.respondWith(
-    caches.match(e.request).then(cached => {
-      return cached || fetch(e.request).then(resp => {
-        const clone = resp.clone();
-        caches.open(CACHE_NAME).then(cache => cache.put(e.request, clone).catch(()=>{}));
-        return resp;
-      }).catch(() => cached);
-    })
+    fetch(e.request).then(resp => {
+      const clone = resp.clone();
+      caches.open(CACHE_NAME).then(cache => cache.put(e.request, clone).catch(() => {}));
+      return resp;
+    }).catch(() => caches.match(e.request))
   );
 });
