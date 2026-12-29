@@ -385,11 +385,11 @@ const QuizBank = {
   ]
 };
 
-// 超格原题优先排前（含超格来源标记的题目前置）
+// 超格原题优先排前（带来源标记的题目前置）
 Object.keys(QuizBank).forEach(k => {
   const arr = QuizBank[k];
-  const cg = arr.filter(q => q.src && /超格/.test(q.src));
-  if (cg.length) QuizBank[k] = [...cg, ...arr.filter(q => !q.src || !/超格/.test(q.src))];
+  const cg = arr.filter(q => q.src);
+  if (cg.length) QuizBank[k] = [...cg, ...arr.filter(q => !q.src)];
 });
 
 // 知识点速记数据
