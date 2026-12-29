@@ -453,6 +453,7 @@ const Nav = {
     { id: 'ziliao',     num: '4', icon: '📈', text: '资料分析',   section: '行测' },
     { id: 'zhengzhi',   num: '5', icon: '📚', text: '政治&常识',   section: '综合' },
     { id: 'shenlun',    num: '6', icon: '✍️', text: '申论·综应',   section: '综合' },
+    { id: 'library',    num: '📁', icon: '🗂️', text: '资料库',     section: '综合' },
     { id: 'overview',   num: '7', icon: '📋', text: '全局总览',   section: '总览' },
     { id: 'settings',   num: '⚙', icon: '⚙️', text: '设置',       section: '总览' }
   ],
@@ -508,6 +509,7 @@ const Nav = {
     // 渲染对应页面
     if (pageId === 'overview') PageRouter.renderOverview();
     else if (pageId === 'settings') PageRouter.renderSettings();
+    else if (pageId === 'library') PageRouter.renderLibrary();
     else PageRouter.render(pageId);
   },
 
@@ -1574,6 +1576,18 @@ const PageRouter = {
     `).join('')}</div>`;
   },
 
+  // ===== 资料库（夸克网盘） =====
+  renderLibrary() {
+    document.getElementById('page-library').innerHTML = `
+      <div class="page-header">
+        <div class="page-title">资料库</div>
+        <div class="page-subtitle">夸克网盘「考公」· 按科目归类 · 一键加入备考计划</div>
+      </div>
+      <div id="libBody"><div class="empty-state"><div class="empty-icon">📚</div>正在读取网盘目录…</div></div>
+    `;
+    Library.load(() => Library.render());
+  },
+
   _subjectToPage(subject) {
     const map = {
       yanyu:'home', tuxing:'panduan', luoji:'panduan', dingyi:'panduan', leibei:'panduan',
@@ -1581,6 +1595,363 @@ const PageRouter = {
       falv:'zhengzhi', renwen:'zhengzhi', keji:'zhengzhi', dili:'zhengzhi', shizheng:'zhengzhi'
     };
     return map[subject] || 'overview';
+  }
+};
+
+// ============ 夸克网盘资料库 ============
+const Library = {
+  data: null,
+  loading: false,
+  waiters: [],
+  _cache: null,
+  view: 'subjects',      // subjects | brands | items | folder
+  subject: null,
+  brand: null,
+  curLabel: '',
+  curNode: null,
+  crumbPath: [],         // 下钻的目录名
+  q: '',
+
+  load(cb) {
+    if (this.data) return cb();
+    if (window.QUARK_LIB) { this.data = window.QUARK_LIB; this._cache = new Map(); return cb(); }
+    if (this.loading) { this.waiters.push(cb); return; }
+    this.loading = true;
+    this.waiters.push(cb);
+    const s = document.createElement('script');
+    s.src = './library.js?v=7';
+    s.onload = () => {
+      this.loading = false;
+      this.data = window.QUARK_LIB;
+      this._cache = new Map();
+      const list = this.waiters.slice();
+      this.waiters = [];
+      list.forEach(f => f());
+    };
+    s.onerror = () => {
+      this.loading = false;
+      Utils.toast('资料库加载失败，请检查网络后重试');
+    };
+    document.head.appendChild(s);
+  },
+
+  esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  },
+
+  // 节点：[名称, 子节点数组, 视频数?, 图片数?] = 目录 ；[名称, KB] = 文件
+  isDir(n) { return Array.isArray(n[1]); },
+  videos(n) { return typeof n[2] === 'number' ? n[2] : 0; },
+
+  docCount(node) {
+    if (!Array.isArray(node[1])) return 1;
+    if (this._cache.has(node)) return this._cache.get(node);
+    let n = 0;
+    for (const c of node[1]) n += this.docCount(c);
+    this._cache.set(node, n);
+    return n;
+  },
+
+  fmtSize(kb) {
+    if (kb >= 1024) {
+      const mb = kb / 1024;
+      return (mb >= 10 ? mb.toFixed(0) : mb.toFixed(1)) + ' MB';
+    }
+    return kb + ' KB';
+  },
+
+  curSubject() { return (this.data.subjects || []).find(s => s.n === this.subject) || null; },
+  curBrand() {
+    const s = this.curSubject();
+    return s ? (s.brands || []).find(b => b.n === this.brand) || null : null;
+  },
+
+  // 自动判断科目（用于一键加待办）
+  subjectOf(name, brand) {
+    const map = {
+      '言语理解': '言语理解', '判断推理': '判断推理', '数量关系': '数量关系',
+      '资料分析': '资料分析', '政治理论': '政治理论', '常识判断': '常识',
+      '申论': '申论', '真题模考': '申论'
+    };
+    if (this.subject && map[this.subject]) return map[this.subject];
+    if (/言语|片段阅读|逻辑填空|成语|选词/.test(name)) return '言语理解';
+    if (/判断|图推|图形|逻辑|定义|类比/.test(name)) return '判断推理';
+    if (/数量|数字|数学运算/.test(name)) return '数量关系';
+    if (/资料|增长|比重|平均|速算/.test(name)) return '资料分析';
+    if (/申论|作文|范文|规范词|素材|晨读|人民日报/.test(name)) return '申论';
+    if (/政治|时政|党史|理论/.test(name)) return '政治理论';
+    if (/常识|法律|人文|科技|地理/.test(name)) return '常识';
+    return '';
+  },
+
+  // ---------- 渲染入口 ----------
+  render() {
+    const box = document.getElementById('libBody');
+    if (!box) return;
+    if (!this.data) {
+      box.innerHTML = `<div class="empty-state"><div class="empty-icon">📚</div>正在读取网盘目录…</div>`;
+      return;
+    }
+    if (this.view === 'brands') this.renderBrands(box);
+    else if (this.view === 'items') this.renderItems(box);
+    else if (this.view === 'folder') this.renderFolder(box);
+    else this.renderSubjects(box);
+  },
+
+  goTop() { this.view = 'subjects'; this.subject = null; this.brand = null; this.curNode = null; this.crumbPath = []; this.render(); },
+  openSubject(name) { this.subject = name; this.brand = null; this.view = 'brands'; document.querySelector('.content').scrollTop = 0; this.render(); },
+  openBrand(name) { this.brand = name; this.view = 'items'; document.querySelector('.content').scrollTop = 0; this.render(); },
+  back() {
+    if (this.view === 'folder') {
+      if (this.crumbPath.length > 1) { this.crumbPath.pop(); this.curNode = this.crumbPath[this.crumbPath.length - 1].node; }
+      else { this.view = 'items'; this.curNode = null; this.crumbPath = []; }
+    } else if (this.view === 'items') { this.view = 'brands'; this.brand = null; }
+    else if (this.view === 'brands') { this.view = 'subjects'; this.subject = null; }
+    document.querySelector('.content').scrollTop = 0;
+    this.render();
+  },
+
+  // ---------- 第 1 层：科目 ----------
+  renderSubjects(box) {
+    const subs = this.data.subjects || [];
+    const docs = subs.reduce((a, s) => a + (s.d || 0), 0);
+    const vids = subs.reduce((a, s) => a + (s.v || 0), 0);
+
+    box.innerHTML = `
+      <div class="lib-hero">
+        <div class="lib-hero-title">夸克网盘 · 「考公」</div>
+        <div class="lib-hero-sub">同步于 ${this.data.date} · 先按科目，再按老师/机构</div>
+        <div class="lib-stat-row">
+          <div class="lib-stat"><b>${subs.length}</b><span>科目</span></div>
+          <div class="lib-stat"><b>${docs}</b><span>文档</span></div>
+          <div class="lib-stat"><b>${vids}</b><span>课程视频</span></div>
+        </div>
+        <a class="btn btn-primary btn-sm" href="${this.data.link}" target="_blank" rel="noopener">打开夸克网盘 ↗</a>
+      </div>
+
+      <div class="lib-search-wrap">
+        <input id="libSearch" class="input" type="search" placeholder="搜索全部资料：图推 / 规范词 / 时政 / 速算…" value="${this.esc(this.q)}">
+      </div>
+      <div id="libResults"></div>
+
+      <div class="lib-grid">
+        ${subs.map(s => `
+          <div class="lib-pack" onclick="Library.openSubject('${s.n}')">
+            <div class="lib-pack-name">${s.n}</div>
+            <div class="lib-pack-meta">👨‍🏫 ${s.brands.length} 位老师 · 📄 ${s.d} 文档${s.v ? ` · 🎬 ${s.v} 视频` : ''}</div>
+            <div class="lib-pack-brands">${s.brands.slice(0, 4).map(b => `<span class="lib-mini">${this.esc(b.n)}</span>`).join('')}${s.brands.length > 4 ? `<span class="lib-mini">…</span>` : ''}</div>
+          </div>`).join('')}
+      </div>
+    `;
+
+    const input = document.getElementById('libSearch');
+    if (input) {
+      if (this.q) this.doSearch(this.q);
+      input.addEventListener('input', e => {
+        this.q = e.target.value;
+        clearTimeout(this._t);
+        this._t = setTimeout(() => this.doSearch(this.q), 200);
+      });
+    }
+  },
+
+  // ---------- 全局搜索 ----------
+  doSearch(raw) {
+    const box = document.getElementById('libResults');
+    if (!box) return;
+    const kw = (raw || '').trim().toLowerCase();
+    if (!kw) { box.innerHTML = ''; return; }
+
+    const out = [];
+    const walk = (node, path, sName, bName) => {
+      if (this.isDir(node)) {
+        for (const c of node[1]) walk(c, path + '/' + node[0], sName, bName);
+      } else if (node[0].toLowerCase().indexOf(kw) >= 0) {
+        out.push({ n: node[0], path, kb: node[1], s: sName, b: bName });
+      }
+    };
+    (this.data.subjects || []).forEach(s => s.brands.forEach(b => b.items.forEach(it => walk(it[1], s.n + ' / ' + b.n + ' / ' + it[0], s.n, b.n))));
+    this.results = out.slice(0, 100);
+
+    if (out.length === 0) {
+      box.innerHTML = `<div class="lib-note">没有找到包含「${this.esc(raw)}」的资料</div>`;
+      return;
+    }
+    box.innerHTML = `
+      <div class="lib-note">找到 <b>${out.length}</b> 个文件${out.length > 100 ? '，显示前 100 个' : ''}</div>
+      ${this.results.map((r, i) => `
+        <div class="lib-row">
+          <span class="lib-ico">📄</span>
+          <div class="lib-main">
+            <div class="lib-name">${this.esc(r.n)}</div>
+            <div class="lib-meta">${this.esc(r.path)} · ${this.fmtSize(r.kb)}</div>
+          </div>
+          <button class="btn btn-ghost btn-sm" onclick="Library.addSearchTask(${i})">+ 待办</button>
+        </div>`).join('')}
+    `;
+  },
+
+  addSearchTask(i) {
+    const r = this.results && this.results[i];
+    if (!r) return;
+    this.createTask(r.n, r.s);
+  },
+
+  // ---------- 第 2 层：老师 / 机构 ----------
+  renderBrands(box) {
+    const s = this.curSubject();
+    if (!s) { this.goTop(); return; }
+    box.innerHTML = `
+      <div class="lib-crumbbar">
+        <button class="btn btn-ghost btn-sm" onclick="Library.back()">← 全部科目</button>
+        <span class="lib-crumb-cur">${s.n}</span>
+      </div>
+      <div class="lib-head">
+        <b>${s.n}</b> · ${s.d} 文档${s.v ? ` · ${s.v} 视频` : ''} · ${s.brands.length} 位老师/机构
+      </div>
+      <div class="lib-grid">
+        ${s.brands.map(b => `
+          <div class="lib-pack" onclick="Library.openBrand('${b.n.replace(/'/g, "\\'")}')">
+            <div class="lib-pack-name">${this.esc(b.n)}</div>
+            <div class="lib-pack-meta">📁 ${b.items.length} 组资料 · 📄 ${b.d} 文档${b.v ? ` · 🎬 ${b.v} 视频` : ''}</div>
+          </div>`).join('')}
+      </div>
+    `;
+  },
+
+  // ---------- 第 3 层：该老师在该科目下的资料组 ----------
+  renderItems(box) {
+    const s = this.curSubject(), b = this.curBrand();
+    if (!s || !b) { this.goTop(); return; }
+    box.innerHTML = `
+      <div class="lib-crumbbar">
+        <button class="btn btn-ghost btn-sm" onclick="Library.back()">← ${s.n}</button>
+        <span class="lib-crumb-cur">${this.esc(b.n)}</span>
+      </div>
+      <div class="lib-head"><b>${this.esc(b.n)}</b> · ${s.n} · ${b.items.length} 组资料 · ${b.d} 文档</div>
+      <div class="lib-list">
+        ${b.items.map((it, i) => `
+          <div class="lib-row lib-dir" onclick="Library.openItem(${i})">
+            <span class="lib-ico">${this.isDir(it[1]) ? '📁' : '📄'}</span>
+            <div class="lib-main">
+              <div class="lib-name">${this.esc(it[0])}</div>
+              <div class="lib-meta">${this.isDir(it[1]) ? this.docCount(it[1]) + ' 个文档' : this.fmtSize(it[1][1])}${this.videos(it[1]) ? ` · 🎬 ${this.videos(it[1])} 个视频` : ''}</div>
+            </div>
+            <span class="lib-arrow">›</span>
+          </div>`).join('')}
+      </div>
+      <div class="lib-foot">
+        <a class="btn btn-ghost btn-sm" href="${this.data.link}" target="_blank" rel="noopener">在夸克查看 ↗</a>
+      </div>
+    `;
+  },
+
+  openItem(i) {
+    const b = this.curBrand();
+    if (!b) return;
+    const it = b.items[i];
+    this.curLabel = it[0];
+    this.curNode = it[1];
+    this.crumbPath = [{ name: it[0], node: it[1] }];
+    this.view = 'folder';
+    document.querySelector('.content').scrollTop = 0;
+    this.render();
+  },
+
+  enterDir(j) {
+    if (!this.curNode || !this.isDir(this.curNode)) return;
+    const node = this.curNode[1][j];
+    if (!node || !this.isDir(node)) return;
+    this.curNode = node;
+    this.crumbPath.push({ name: node[0], node });
+    document.querySelector('.content').scrollTop = 0;
+    this.render();
+  },
+
+  goCrumb(k) {
+    this.crumbPath = this.crumbPath.slice(0, k + 1);
+    this.curNode = this.crumbPath[k].node;
+    this.render();
+  },
+
+  // ---------- 第 4 层：目录内容 ----------
+  renderFolder(box) {
+    const s = this.curSubject(), b = this.curBrand();
+    const node = this.curNode;
+    if (!node) { this.view = 'items'; this.render(); return; }
+
+    const crumbs = this.crumbPath
+      .map((c, i) => `<span class="lib-crumb" onclick="Library.goCrumb(${i})">${this.esc(i === 0 ? c.name : c.name)}</span>`)
+      .join('<span class="lib-sep">/</span>');
+
+    let rows = '';
+    if (this.isDir(node)) {
+      node[1].forEach((c, i) => {
+        if (this.isDir(c)) {
+          rows += `
+            <div class="lib-row lib-dir" onclick="Library.enterDir(${i})">
+              <span class="lib-ico">📁</span>
+              <div class="lib-main">
+                <div class="lib-name">${this.esc(c[0])}</div>
+                <div class="lib-meta">${this.docCount(c)} 个文档${this.videos(c) ? ` · 🎬 ${this.videos(c)} 个视频` : ''}</div>
+              </div>
+              <span class="lib-arrow">›</span>
+            </div>`;
+        } else {
+          rows += `
+            <div class="lib-row">
+              <span class="lib-ico">${/\.(pptx?|docx?|xlsx?)$/i.test(c[0]) ? '📝' : '📄'}</span>
+              <div class="lib-main">
+                <div class="lib-name">${this.esc(c[0])}</div>
+                <div class="lib-meta">${this.fmtSize(c[1])}</div>
+              </div>
+              <button class="btn btn-ghost btn-sm" onclick="Library.addTask(${i})">+ 待办</button>
+            </div>`;
+        }
+      });
+      if (!rows) rows = `<div class="lib-note">这个目录下没有文档</div>`;
+    } else {
+      rows = `
+        <div class="lib-row">
+          <span class="lib-ico">📄</span>
+          <div class="lib-main">
+            <div class="lib-name">${this.esc(node[0])}</div>
+            <div class="lib-meta">${this.fmtSize(node[1])}</div>
+          </div>
+          <button class="btn btn-ghost btn-sm" onclick="Library.addTask(-1)">+ 待办</button>
+        </div>`;
+    }
+
+    box.innerHTML = `
+      <div class="lib-crumbbar">
+        <button class="btn btn-ghost btn-sm" onclick="Library.back()">← 返回</button>
+        <span class="lib-crumb-cur">${this.esc(b ? b.n : '')} · ${this.esc(s ? s.n : '')}</span>
+      </div>
+      <div class="lib-crumbs">${crumbs}</div>
+      <div class="lib-list">${rows}</div>
+      <div class="lib-foot">
+        <button class="btn btn-outline btn-sm" onclick="Library.addCurTask()">＋ 把这组资料加入备考计划</button>
+        <a class="btn btn-ghost btn-sm" href="${this.data.link}" target="_blank" rel="noopener">在夸克查看 ↗</a>
+      </div>
+    `;
+  },
+
+  addTask(j) {
+    const node = this.curNode;
+    if (!node) return;
+    if (j === -1) { this.createTask(node[0]); return; }
+    const child = this.isDir(node) ? node[1][j] : node;
+    if (child) this.createTask(child[0]);
+  },
+
+  addCurTask() {
+    this.createTask(this.crumbPath.length > 1 ? this.crumbPath[this.crumbPath.length - 1].name : this.curLabel);
+  },
+
+  createTask(fileName) {
+    const clean = String(fileName).replace(/\.[a-z0-9]{2,5}$/i, '');
+    const subject = this.subjectOf(clean);
+    quickAddTask(subject, '学习《' + clean + '》');
   }
 };
 

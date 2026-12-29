@@ -1250,3 +1250,74 @@ body {
     font-size: 26px;
   }
 }
+
+/* ===== 资料库（夸克网盘） ===== */
+.lib-hero {
+  background: linear-gradient(135deg, var(--pink-100), var(--pink-50));
+  border-radius: var(--radius-l);
+  padding: 20px;
+  margin-bottom: 18px;
+}
+.lib-hero-title { font-size: 17px; font-weight: 700; color: var(--text-1); }
+.lib-hero-sub { font-size: 12px; color: var(--text-3); margin-top: 4px; }
+.lib-stat-row { display: flex; gap: 26px; margin: 14px 0 16px; }
+.lib-stat b { display: block; font-size: 22px; color: var(--pink-500); line-height: 1.2; }
+.lib-stat span { font-size: 12px; color: var(--text-3); }
+.lib-search-wrap { margin-bottom: 12px; }
+.lib-search-wrap .input { width: 100%; box-sizing: border-box; }
+.lib-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.lib-chip {
+  font-size: 13px; padding: 5px 14px; border-radius: 999px;
+  border: 1px solid var(--border); color: var(--text-2); background: #fff;
+  cursor: pointer; transition: var(--transition);
+}
+.lib-chip.active { background: var(--pink-100); border-color: var(--pink-200); color: var(--pink-500); font-weight: 600; }
+.lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+.lib-pack {
+  border: 1px solid var(--border-l); border-radius: var(--radius);
+  padding: 14px; cursor: pointer; transition: var(--transition); background: #fff;
+}
+.lib-pack:hover { border-color: var(--pink-200); box-shadow: var(--shadow-hover); }
+.lib-pack:active { background: var(--pink-50); }
+.lib-pack-tag {
+  display: inline-block; font-size: 11px; color: var(--pink-500);
+  background: var(--pink-50); border-radius: 6px; padding: 2px 8px; margin-bottom: 8px;
+}
+.lib-pack-name { font-size: 14px; font-weight: 600; color: var(--text-1); line-height: 1.5; margin-bottom: 6px; }
+.lib-pack-meta { font-size: 12px; color: var(--text-3); }
+.lib-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+.lib-crumbs { font-size: 12px; color: var(--text-3); line-height: 1.6; flex: 1; min-width: 0; word-break: break-all; }
+.lib-crumb { cursor: pointer; }
+.lib-crumb:hover { color: var(--pink-500); }
+.lib-sep { margin: 0 4px; color: var(--border); }
+.lib-list { border: 1px solid var(--border-l); border-radius: var(--radius); overflow: hidden; }
+.lib-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 11px 14px; border-bottom: 1px solid var(--border-l); background: #fff;
+}
+.lib-row:last-child { border-bottom: none; }
+.lib-dir { cursor: pointer; }
+.lib-dir:active { background: var(--pink-50); }
+.lib-ico { font-size: 16px; flex-shrink: 0; }
+.lib-main { flex: 1; min-width: 0; }
+.lib-name { font-size: 13.5px; color: var(--text-1); line-height: 1.45; word-break: break-word; }
+.lib-meta { font-size: 11.5px; color: var(--text-3); margin-top: 2px; }
+.lib-arrow { color: var(--text-3); font-size: 18px; }
+.lib-note { font-size: 12px; color: var(--text-3); padding: 10px 2px; }
+.lib-foot { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+
+@media (max-width: 768px) {
+  .lib-grid { grid-template-columns: 1fr; }
+  .lib-stat-row { gap: 20px; }
+}
+
+/* ===== 资料库 · 三层导航 ===== */
+.lib-crumbbar { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+.lib-crumb-cur { font-size: 13px; font-weight: 600; color: var(--pink-500); }
+.lib-head { font-size: 13px; color: var(--text-2); margin-bottom: 14px; line-height: 1.6; }
+.lib-head b { color: var(--text-1); font-size: 15px; }
+.lib-pack-brands { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.lib-mini {
+  font-size: 11px; color: var(--text-2); background: var(--pink-50);
+  border-radius: 6px; padding: 2px 7px;
+}
