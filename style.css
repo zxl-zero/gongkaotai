@@ -1321,3 +1321,38 @@ body {
   font-size: 11px; color: var(--text-2); background: var(--pink-50);
   border-radius: 6px; padding: 2px 7px;
 }
+
+/* ===== 本机资料（本地导入 PDF） ===== */
+.loc-card {
+  border: 1px solid var(--pink-200); background: var(--pink-50);
+  border-radius: var(--radius); padding: 14px; margin-bottom: 18px;
+}
+.loc-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.loc-title { font-size: 14px; font-weight: 700; color: var(--text-1); }
+.loc-sub { font-size: 12px; color: var(--text-3); margin-top: 3px; line-height: 1.5; }
+.loc-list { margin-top: 12px; background: #fff; }
+.loc-list .lib-row { padding: 10px 12px; }
+.loc-note { font-size: 12px; color: var(--text-3); padding: 6px 2px 10px; }
+
+#docReaderModal .modal { display: flex; flex-direction: column; max-height: 88vh; overflow: hidden; }
+#docReaderModal .modal-body { flex: 1; overflow: hidden; display: flex; flex-direction: column; padding: 16px 20px; min-height: 0; }
+#docReaderModal .modal-header { flex-shrink: 0; }
+#docReaderModal .modal-footer { flex-shrink: 0; }
+#docSearchInput { width: 100%; box-sizing: border-box; }
+.loc-reader {
+  flex: 1; min-height: 0; overflow-y: auto; margin-top: 12px;
+  -webkit-overflow-scrolling: touch;
+}
+.loc-text { font-size: 14px; line-height: 1.85; color: var(--text-1); word-break: break-word; }
+.loc-text mark { background: var(--pink-200); color: var(--pink-600); padding: 0 2px; border-radius: 3px; }
+
+@media (max-width: 768px) {
+  .loc-head { flex-direction: column; }
+  .loc-list .lib-row { flex-wrap: wrap; }
+  #docReaderModal .modal { max-height: 92vh; }
+  #docReaderModal .modal-body { padding: 12px 14px; }
+}
+
+/* 题本速查入口 */
+.lib-quick { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 14px; }
+.lib-quick-tip { font-size: 12px; color: var(--text-3); }

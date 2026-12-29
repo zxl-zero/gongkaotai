@@ -1604,7 +1604,7 @@ const Library = {
   loading: false,
   waiters: [],
   _cache: null,
-  view: 'subjects',      // subjects | brands | items | folder
+  view: 'subjects',      // subjects | brands | items | folder | tiku
   subject: null,
   brand: null,
   curLabel: '',
@@ -1695,6 +1695,7 @@ const Library = {
     if (this.view === 'brands') this.renderBrands(box);
     else if (this.view === 'items') this.renderItems(box);
     else if (this.view === 'folder') this.renderFolder(box);
+    else if (this.view === 'tiku') this.renderTiku(box);
     else this.renderSubjects(box);
   },
 
@@ -1702,9 +1703,10 @@ const Library = {
   openSubject(name) { this.subject = name; this.brand = null; this.view = 'brands'; document.querySelector('.content').scrollTop = 0; this.render(); },
   openBrand(name) { this.brand = name; this.view = 'items'; document.querySelector('.content').scrollTop = 0; this.render(); },
   back() {
-    if (this.view === 'folder') {
+    if (this.view === 'tiku') { this.view = 'subjects'; }
+    else if (this.view === 'folder') {
       if (this.crumbPath.length > 1) { this.crumbPath.pop(); this.curNode = this.crumbPath[this.crumbPath.length - 1].node; }
-      else { this.view = 'items'; this.curNode = null; this.crumbPath = []; }
+      else { this.view = this._fromTiku ? 'tiku' : 'items'; this.curNode = null; this.crumbPath = []; this._fromTiku = false; }
     } else if (this.view === 'items') { this.view = 'brands'; this.brand = null; }
     else if (this.view === 'brands') { this.view = 'subjects'; this.subject = null; }
     document.querySelector('.content').scrollTop = 0;
@@ -1733,6 +1735,13 @@ const Library = {
         <input id="libSearch" class="input" type="search" placeholder="搜索全部资料：图推 / 规范词 / 时政 / 速算…" value="${this.esc(this.q)}">
       </div>
       <div id="libResults"></div>
+
+      <div class="lib-quick">
+        <button class="btn btn-outline btn-sm" onclick="Library.showTiku()">🎯 题本速查 · 优先刷题</button>
+        <span class="lib-quick-tip">把各科题本、题册、套题汇总在一起，先刷题</span>
+      </div>
+
+      ${LocalDocs.cardHtml()}
 
       <div class="lib-grid">
         ${subs.map(s => `
@@ -1795,6 +1804,71 @@ const Library = {
     const r = this.results && this.results[i];
     if (!r) return;
     this.createTask(r.n, r.s);
+  },
+
+  // ---------- 题本速查（优先刷题） ----------
+  tikuList() {
+    const strong = /题本|题册|题海|必刷|刷题|\d{2,4}题/;
+    const medium = /套题|模考|押题|真题|专项练|练习/;
+    const out = [];
+    (this.data.subjects || []).forEach(s => s.brands.forEach(b => b.items.forEach((it, i) => {
+      const label = it[0], node = it[1];
+      const docs = this.docCount(node);
+      if (docs < 3) return;
+      let score = 0;
+      if (strong.test(label) || strong.test(node[0])) score = 3;
+      else if (medium.test(label) || medium.test(node[0])) score = 2;
+      if (!score) return;
+      out.push({ s: s.n, b: b.n, i, label, docs, v: this.videos(node), score });
+    })));
+    out.sort((a, b) => (b.score - a.score) || (b.docs - a.docs));
+    return out;
+  },
+
+  showTiku() {
+    this.view = 'tiku';
+    this._tiku = this.tikuList();
+    document.querySelector('.content').scrollTop = 0;
+    this.render();
+  },
+
+  renderTiku(box) {
+    const list = this._tiku || this.tikuList();
+    box.innerHTML = `
+      <div class="lib-crumbbar">
+        <button class="btn btn-ghost btn-sm" onclick="Library.back()">← 返回科目</button>
+        <span class="lib-crumb-cur">🎯 题本速查</span>
+      </div>
+      <div class="lib-head">共 <b>${list.length}</b> 组题本/题册 · 按题量排序 · 点进去看具体文件</div>
+      <div class="lib-list">
+        ${list.slice(0, 80).map(t => `
+          <div class="lib-row lib-dir" onclick="Library.openPath('${t.s}','${t.b.replace(/'/g, "\\'")}',${t.i})">
+            <span class="lib-ico">📝</span>
+            <div class="lib-main">
+              <div class="lib-name">${this.esc(t.label)}</div>
+              <div class="lib-meta">${t.s} · ${t.b} · ${t.docs} 份${t.v ? ` · 🎬 ${t.v} 视频` : ''}</div>
+            </div>
+            <span class="lib-arrow">›</span>
+          </div>`).join('')}
+      </div>
+      ${list.length > 80 ? `<div class="lib-note">还有 ${list.length - 80} 组未显示</div>` : ''}
+    `;
+  },
+
+  openPath(sName, bName, i) {
+    this._fromTiku = true;
+    this.subject = sName;
+    this.brand = bName;
+    this.view = 'items';
+    const b = this.curBrand();
+    if (b && b.items[i]) {
+      this.curLabel = b.items[i][0];
+      this.curNode = b.items[i][1];
+      this.crumbPath = [{ name: b.items[i][0], node: b.items[i][1] }];
+      this.view = 'folder';
+    }
+    document.querySelector('.content').scrollTop = 0;
+    this.render();
   },
 
   // ---------- 第 2 层：老师 / 机构 ----------
@@ -1955,6 +2029,248 @@ const Library = {
   }
 };
 
+// ============ 本机资料（本地导入 PDF / TXT） ============
+const LocalDocs = {
+  db: null,
+  docs: [],
+  cur: null,
+  busy: false,
+
+  /* ---------- IndexedDB ---------- */
+  openDB() {
+    return new Promise((resolve, reject) => {
+      if (!window.indexedDB) return reject(new Error('浏览器不支持本地存储'));
+      const req = indexedDB.open('gkt_docs', 1);
+      req.onupgradeneeded = e => {
+        const db = e.target.result;
+        if (!db.objectStoreNames.contains('docs')) db.createObjectStore('docs', { keyPath: 'id' });
+      };
+      req.onsuccess = () => { this.db = req.result; resolve(); };
+      req.onerror = () => reject(req.error);
+    });
+  },
+
+  init(cb) {
+    this.openDB().then(() => this.reload()).then(() => { if (cb) cb(); }).catch(() => { if (cb) cb(); });
+  },
+
+  reload() {
+    return new Promise(resolve => {
+      if (!this.db) return resolve();
+      const tx = this.db.transaction('docs', 'readonly');
+      const req = tx.objectStore('docs').getAll();
+      req.onsuccess = () => {
+        this.docs = (req.result || []).sort((a, b) => b.addedAt - a.addedAt);
+        resolve();
+      };
+      req.onerror = () => resolve();
+    });
+  },
+
+  save(rec) {
+    return new Promise((resolve, reject) => {
+      const tx = this.db.transaction('docs', 'readwrite');
+      tx.objectStore('docs').put(rec);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  },
+
+  remove(id) {
+    if (!confirm('删除《' + (this.docs.find(d => d.id === id) || {}).name + '》？仅删除 App 里的副本，夸克网盘不受影响。')) return;
+    const tx = this.db.transaction('docs', 'readwrite');
+    tx.objectStore('docs').delete(id);
+    tx.oncomplete = () => {
+      this.docs = this.docs.filter(d => d.id !== id);
+      Utils.toast('已删除');
+      if (typeof Library !== 'undefined' && Library.view === 'subjects') Library.render();
+    };
+  },
+
+  /* ---------- 导入 ---------- */
+  pick() {
+    const input = document.getElementById('docImportInput');
+    if (input) { input.value = ''; input.click(); }
+  },
+
+  ensurePdf() {
+    return new Promise((resolve, reject) => {
+      if (window.pdfjsLib) return resolve(window.pdfjsLib);
+      const s = document.createElement('script');
+      s.src = './vendor/pdf.min.js';
+      s.onload = () => {
+        try {
+          window.pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdf.worker.min.js', location.href).href;
+          resolve(window.pdfjsLib);
+        } catch (e) { reject(e); }
+      };
+      s.onerror = () => reject(new Error('解析库加载失败'));
+      document.head.appendChild(s);
+    });
+  },
+
+  async extractPdf(buf) {
+    const pdfjsLib = await this.ensurePdf();
+    const pdf = await pdfjsLib.getDocument({
+      data: buf,
+      cMapUrl: new URL('./vendor/cmaps/', location.href).href,
+      cMapPacked: true,
+      standardFontDataUrl: new URL('./vendor/standard_fonts/', location.href).href
+    }).promise;
+    const maxPages = Math.min(pdf.numPages, 300);
+    const pages = [];
+    for (let i = 1; i <= maxPages; i++) {
+      const page = await pdf.getPage(i);
+      const tc = await page.getTextContent();
+      let line = '', lastY = null;
+      const lines = [];
+      tc.items.forEach(it => {
+        const y = it.transform ? it.transform[5] : 0;
+        if (lastY !== null && Math.abs(y - lastY) > 4) {
+          if (line.trim()) lines.push(line.trim());
+          line = '';
+        }
+        line += it.str;
+        lastY = y;
+      });
+      if (line.trim()) lines.push(line.trim());
+      // 去掉连续空行
+      pages.push(lines.join('\n').replace(/\n{3,}/g, '\n\n'));
+    }
+    return {
+      text: pages.join('\n\n'),
+      pages: pdf.numPages,
+      truncated: pdf.numPages > maxPages
+    };
+  },
+
+  async importFiles(fileList) {
+    if (this.busy) { Utils.toast('正在导入，请稍等'); return; }
+    const files = Array.from(fileList || []);
+    if (!files.length) return;
+    this.busy = true;
+    Utils.toast('开始解析 ' + files.length + ' 个文件…');
+    let done = 0, failed = 0;
+    for (const f of files) {
+      try {
+        const isPdf = /\.pdf$/i.test(f.name) || f.type === 'application/pdf';
+        let res;
+        if (isPdf) {
+          const buf = await f.arrayBuffer();
+          res = await this.extractPdf(buf);
+        } else {
+          const txt = await f.text();
+          res = { text: txt, pages: 1, truncated: false };
+        }
+        if (!res.text || res.text.replace(/\s/g, '').length < 10) {
+          failed++;
+          Utils.toast('《' + f.name + '》可能是扫描版，提取不到文字');
+          continue;
+        }
+        const rec = {
+          id: 'd_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+          name: f.name.replace(/\.[^.]+$/, ''),
+          subject: this.guessSubject(f.name),
+          pages: res.pages,
+          truncated: !!res.truncated,
+          chars: res.text.length,
+          text: res.text,
+          addedAt: Date.now()
+        };
+        await this.save(rec);
+        done++;
+      } catch (e) {
+        failed++;
+        Utils.toast('《' + f.name + '》解析失败');
+      }
+    }
+    await this.reload();
+    this.busy = false;
+    Utils.toast('已导入 ' + done + ' 份' + (failed ? '，' + failed + ' 份失败' : ''));
+    if (typeof Library !== 'undefined' && Library.view === 'subjects') Library.render();
+  },
+
+  guessSubject(name) {
+    if (/言语|片段|逻辑填空|成语|选词/.test(name)) return '言语理解';
+    if (/判断|图推|图形|逻辑|定义|类比|推理/.test(name)) return '判断推理';
+    if (/数量|数字|数学/.test(name)) return '数量关系';
+    if (/资料|速算|增长|比重|平均/.test(name)) return '资料分析';
+    if (/政治|时政|党史|理论/.test(name)) return '政治理论';
+    if (/常识|法律|人文|科技|地理/.test(name)) return '常识';
+    if (/申论|作文|范文|规范词|素材|晨读/.test(name)) return '申论';
+    return '';
+  },
+
+  /* ---------- 列表区（嵌在「资料库」顶部） ---------- */
+  cardHtml() {
+    const list = this.docs;
+    return `
+      <div class="loc-card">
+        <div class="loc-head">
+          <div>
+            <div class="loc-title">📥 本机资料</div>
+            <div class="loc-sub">导入手机里的 PDF，直接在 App 里读、搜正文、加待办（只存在这台设备）</div>
+          </div>
+          <button class="btn btn-primary btn-sm" onclick="LocalDocs.pick()">＋ 导入 PDF</button>
+        </div>
+        ${list.length ? `<div class="lib-list loc-list">
+          ${list.map(d => `
+            <div class="lib-row">
+              <span class="lib-ico">📕</span>
+              <div class="lib-main">
+                <div class="lib-name">${Library.esc(d.name)}</div>
+                <div class="lib-meta">${d.pages} 页 · ${(d.chars / 1000).toFixed(1)}k 字${d.subject ? ' · ' + d.subject : ''}${d.truncated ? ' · 仅提取前300页' : ''}</div>
+              </div>
+              <button class="btn btn-ghost btn-sm" onclick="LocalDocs.show('${d.id}')">阅读</button>
+              <button class="btn btn-ghost btn-sm" onclick="LocalDocs.addTask('${d.id}')">+ 待办</button>
+              <button class="btn btn-ghost btn-sm" onclick="LocalDocs.remove('${d.id}')">删</button>
+            </div>`).join('')}
+        </div>` : `<div class="lib-note">还没有导入资料。点右上角「＋ 导入 PDF」，从「文件」里选夸克下载好的 PDF。</div>`}
+      </div>`;
+  },
+
+  /* ---------- 阅读 ---------- */
+  show(id) {
+    const d = this.docs.find(x => x.id === id);
+    if (!d) return;
+    this.cur = d;
+    document.getElementById('docReaderTitle').textContent = d.name;
+    document.getElementById('docSearchInput').value = '';
+    document.getElementById('docReaderBody').innerHTML = this.markup(d.text, '');
+    document.getElementById('docReaderTask').onclick = () => this.addTask(d.id);
+    document.getElementById('docReaderModal').classList.add('show');
+    const body = document.getElementById('docReaderBody');
+    body.scrollTop = 0;
+  },
+
+  close() {
+    document.getElementById('docReaderModal').classList.remove('show');
+  },
+
+  markup(text, kw) {
+    const esc = Library.esc(text);
+    if (!kw) return `<div class="loc-text">${esc.replace(/\n/g, '<br>')}</div>`;
+    const safeKw = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp(safeKw, 'gi');
+    let count = 0;
+    let out = esc.replace(re, m => { count++; return '<mark>' + m + '</mark>'; });
+    return `<div class="loc-note">匹配 ${count} 处${count > 300 ? '（仅高亮前 300 处）' : ''}</div><div class="loc-text">${out.replace(/\n/g, '<br>')}</div>`;
+  },
+
+  searchIn() {
+    const kw = document.getElementById('docSearchInput').value.trim();
+    if (!this.cur) return;
+    document.getElementById('docReaderBody').innerHTML = this.markup(this.cur.text, kw);
+  },
+
+  addTask(id) {
+    const d = this.docs.find(x => x.id === id);
+    if (!d) return;
+    this.close();
+    quickAddTask(d.subject || this.guessSubject(d.name), '学习《' + d.name + '》');
+  }
+};
+
 // 快速添加任务（跨页面通用）
 function quickAddTask(subject, defaultName) {
   const today = new Date();
@@ -2014,6 +2330,17 @@ function initApp() {
       }
     });
   });
+
+  // 本机资料：读取已导入列表 + 文件选择
+  LocalDocs.init(() => {
+    if (Nav.current === 'library' && Library.view === 'subjects') Library.render();
+  });
+  const docInput = document.getElementById('docImportInput');
+  if (docInput) {
+    docInput.addEventListener('change', e => {
+      if (e.target.files && e.target.files.length) LocalDocs.importFiles(e.target.files);
+    });
+  }
 
   // PWA Service Worker 注册
   if ('serviceWorker' in navigator) {

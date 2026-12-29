@@ -251,8 +251,28 @@
     </div>
   </div>
 
+  <!-- ===== 本机资料阅读器 ===== -->
+  <div class="modal-overlay" id="docReaderModal">
+    <div class="modal" style="max-width:860px;">
+      <div class="modal-header">
+        <div class="modal-title" id="docReaderTitle">资料</div>
+        <span class="modal-close" onclick="LocalDocs.close()">✕</span>
+      </div>
+      <div class="modal-body">
+        <input class="input" id="docSearchInput" type="search" placeholder="在这份资料里搜关键词…" oninput="clearTimeout(window._dsT);window._dsT=setTimeout(()=>LocalDocs.searchIn(),250)">
+        <div class="loc-reader" id="docReaderBody"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" onclick="LocalDocs.close()">关闭</button>
+        <button class="btn btn-primary" id="docReaderTask">＋ 加入待办</button>
+      </div>
+    </div>
+  </div>
+
   <script src="./app.js"></script>
   <!-- 导入数据用的隐藏文件选择器 -->
   <input type="file" id="importFileInput" accept=".json" style="display:none;">
+  <!-- 本机资料 PDF 导入 -->
+  <input type="file" id="docImportInput" accept=".pdf,.txt,.md,application/pdf,text/plain" multiple style="display:none;">
 </body>
 </html>
