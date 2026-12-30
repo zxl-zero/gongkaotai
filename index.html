@@ -269,6 +269,37 @@
     </div>
   </div>
 
+  <!-- ===== 快速刷题入口 ===== -->
+  <div class="modal-overlay" id="quizEntryModal">
+    <div class="modal" style="max-width:720px;">
+      <div class="modal-header">
+        <div class="modal-title">✏️ 选择科目开始刷题</div>
+        <span class="modal-close" onclick="document.getElementById('quizEntryModal').classList.remove('show')">✕</span>
+      </div>
+      <div class="modal-body" id="quizEntryBody"></div>
+    </div>
+  </div>
+
+  <!-- ===== 疯狂刷2500题 · 答案速查 ===== -->
+  <div class="modal-overlay" id="answersModal">
+    <div class="modal" style="max-width:820px;">
+      <div class="modal-header">
+        <div class="modal-title">疯狂刷2500题 · 答案速查</div>
+        <span class="modal-close" onclick="Answers2500.close()">✕</span>
+      </div>
+      <div class="modal-body">
+        <div class="tabs" id="ansSubTabs"></div>
+        <div id="ansGroupBar" style="margin:14px 0;display:flex;flex-wrap:wrap;gap:8px;"></div>
+        <input class="input" id="ansNumInput" type="number" min="1" placeholder="输入题号快速查答案，如 23" oninput="Answers2500.renderTable()">
+        <div id="ansTable" class="loc-reader" style="margin-top:12px;"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" onclick="Answers2500.close()">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./answers2500.js"></script>
   <script src="./app.js"></script>
   <!-- 导入数据用的隐藏文件选择器 -->
   <input type="file" id="importFileInput" accept=".json" style="display:none;">
