@@ -2576,6 +2576,12 @@ const PageRouter = {
 
       ${countdownHtml}
 
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:16px 0;">
+        <button class="btn btn-primary" onclick="Library.quickQuiz()">✏️ 直接刷题 · ${Object.values(QuizBank).reduce((a, b) => a + b.length, 0)} 题</button>
+        <button class="btn btn-outline btn-sm" onclick="Answers2500.open()">📋 2500题答案速查</button>
+        <span style="font-size:13px;color:var(--text-3);">超格原题 + 疯狂刷2500题已入库</span>
+      </div>
+
       <!-- 数据卡片网格 -->
       <div class="overview-grid">
         <!-- 今日待办 -->
@@ -3202,6 +3208,10 @@ const PageRouter = {
         <div class="page-title">资料库</div>
         <div class="page-subtitle">夸克网盘「考公」· 按科目归类 · 一键加入备考计划</div>
       </div>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 14px;">
+        <button class="btn btn-primary btn-sm" onclick="Library.quickQuiz()">✏️ 直接刷题 · ${Object.values(QuizBank).reduce((a, b) => a + b.length, 0)}题</button>
+        <button class="btn btn-outline btn-sm" onclick="Answers2500.open()">📋 2500题答案速查</button>
+      </div>
       <div id="libBody"><div class="empty-state"><div class="empty-icon">📚</div>正在读取网盘目录…</div></div>
     `;
     Library.load(() => Library.render());
@@ -3253,12 +3263,12 @@ const Library = {
       } else {
         this.waiters = [];
         const box = document.getElementById('libBody');
-        if (box) box.innerHTML = `<div class="empty-state"><div class="empty-icon">📚</div>网盘目录加载超时<br><span style="font-size:13px;">网络较慢，请重试或检查 DNS</span><br><button class="btn btn-outline btn-sm" style="margin-top:12px;" onclick="Library.load(() => Library.render())">重新加载</button></div>`;
+        if (box) box.innerHTML = `<div class="empty-state"><div class="empty-icon">📚</div>网盘目录加载超时<br><span style="font-size:13px;">网络较慢，请重试或检查 DNS · 刷题功能不受影响</span><br><button class="btn btn-primary btn-sm" style="margin-top:12px;" onclick="Library.quickQuiz()">✏️ 直接刷题</button> <button class="btn btn-outline btn-sm" style="margin-top:12px;" onclick="Library.load(() => Library.render())">重新加载</button></div>`;
       }
     };
     s.onload = () => finish(!!window.QUARK_LIB);
     s.onerror = () => finish(false);
-    setTimeout(() => finish(false), 12000);
+    setTimeout(() => finish(false), 20000);
     document.head.appendChild(s);
   },
 
@@ -3364,10 +3374,8 @@ const Library = {
       <div id="libResults"></div>
 
       <div class="lib-quick">
-        <button class="btn btn-primary btn-sm" onclick="Library.quickQuiz()">✏️ 直接刷题 · ${Object.values(QuizBank).reduce((a, b) => a + b.length, 0)}题</button>
         <button class="btn btn-outline btn-sm" onclick="Library.showTiku()">🎯 题本速查</button>
-        <button class="btn btn-outline btn-sm" onclick="Answers2500.open()">📋 2500题答案速查</button>
-        <span class="lib-quick-tip">把各科题本、题册、套题汇总在一起，先刷题</span>
+        <span class="lib-quick-tip">按科目汇总题本、题册、套题</span>
       </div>
 
       ${LocalDocs.cardHtml()}
