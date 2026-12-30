@@ -1,5 +1,5 @@
 // 主旋律的工作台 - Service Worker
-const CACHE_NAME = 'gongkaotai-v12';
+const CACHE_NAME = 'gongkaotai-v15';
 const ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ const ASSETS = [
   './style.css',
   './app.js',
   './library.js',
+  './answers2500.js',
   './icons/icon-192.png',
   './icons/icon-512.png'
 ];
